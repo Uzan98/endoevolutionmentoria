@@ -157,11 +157,23 @@ export function trackKeyboard() {
   const root = document.documentElement;
   let full = vv.height;
   let raf = 0;
+  // só existe teclado se há um campo de texto em foco (seletor de fotos, câmera, imagem ampliada
+  // ou girar o aparelho também mudam a altura e não podem deixar o menu escondido)
+  const typing = () => {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el) return false;
+    if (el.isContentEditable || el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
+    if (el.tagName !== "INPUT") return false;
+    return !/^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/i.test((el as HTMLInputElement).type);
+  };
   const apply = () => {
     raf = 0;
     if (vv.scale > 1.05) return; // zoom com os dedos: não é teclado
-    full = Math.max(full, vv.height);
-    const open = vv.height < full * 0.8;
+    const kbd = typing();
+    // a altura "cheia" só é medida sem teclado; ela acompanha a tela (inclusive se diminuir)
+    if (!kbd) full = vv.height;
+    else full = Math.max(full, vv.height);
+    const open = kbd && vv.height < full * 0.8;
     root.style.setProperty("--vvh", `${Math.round(vv.height)}px`);
     // o Safari desloca a área visível ao abrir o teclado: o chat acompanha esse deslocamento
     root.style.setProperty("--vv-top", `${Math.round(vv.offsetTop)}px`);
@@ -172,6 +184,12 @@ export function trackKeyboard() {
   };
   vv.addEventListener("resize", schedule);
   vv.addEventListener("scroll", schedule);
+  // ao sair do campo (ou tocar em outro), confere de novo; o teclado leva um instante para fechar
+  document.addEventListener("focusin", schedule);
+  document.addEventListener("focusout", () => setTimeout(schedule, 50));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") setTimeout(schedule, 300); // voltando da câmera/galeria
+  });
   window.addEventListener("orientationchange", () => {
     full = 0; // nova orientação: mede de novo
     setTimeout(schedule, 300);

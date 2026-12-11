@@ -303,7 +303,7 @@ function Conversation({ studentId, avatar, title, status, live, onBack, empty }:
 }
 
 /** Links só com http(s): nada de javascript: ou data: vindo de mensagens. */
-function Linkified({ text }: { text: string }) {
+export function Linkified({ text }: { text: string }) {
   const parts = text.split(/(https?:\/\/[^\s<>"]+)/g);
   return (
     <>

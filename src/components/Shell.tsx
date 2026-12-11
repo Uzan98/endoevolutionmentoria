@@ -6,12 +6,14 @@ import { meetingDate, plural, relativeDay } from "../lib/format";
 import { useAppUpdate, useOnline, usePWAInstall } from "../lib/pwa";
 import { useTheme } from "../lib/theme";
 import { useChat } from "../chat";
+import { useCases } from "../cases";
 import { setAppBadge, syncPush } from "../lib/push";
 import { supabase } from "../lib/supabase";
 
 export function Shell() {
   const { user, logout, db, isDone, error, clearError } = useStore();
   const chat = useChat();
+  const cases = useCases();
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   const nav = useNavigate();
@@ -64,8 +66,8 @@ export function Shell() {
   }, [userId]);
   // número de mensagens não lidas no ícone do app
   useEffect(() => {
-    if (chat.ready) setAppBadge(chat.totalUnread);
-  }, [chat.ready, chat.totalUnread]);
+    if (chat.ready && cases.ready) setAppBadge(chat.totalUnread + cases.totalUnread);
+  }, [chat.ready, chat.totalUnread, cases.ready, cases.totalUnread]);
   // tocou numa notificação com o app aberto: troca de tela sem recarregar
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
@@ -91,6 +93,7 @@ export function Shell() {
     { to: "/modulos", label: "Módulos", icon: "modules" },
     { to: "/encontros", label: "Encontros ao vivo", icon: "live" },
     { to: "/forum", label: "Fórum", icon: "forum" },
+    { to: "/casos", label: user.role === "mentor" ? "Casos dos alunos" : "Meus casos", icon: "case" },
     { to: "/mensagens", label: user.role === "mentor" ? "Mensagens" : "Falar com o mentor", icon: "chat" },
     { to: "/perfil", label: "Meu perfil", icon: "user" },
   ];
@@ -127,6 +130,9 @@ export function Shell() {
             <Icon name={l.icon} size={20} /> {l.label}
             {l.to === "/forum" && user.role === "mentor" && waiting > 0 && (
               <span className="nav-badge" aria-label={`${waiting} sem resposta do mentor`}>{waiting}</span>
+            )}
+            {l.to === "/casos" && cases.totalUnread > 0 && (
+              <span className="nav-badge" aria-label={`${cases.totalUnread} novidades nos casos`}>{cases.totalUnread}</span>
             )}
             {l.to === "/mensagens" && chat.totalUnread > 0 && (
               <span className="nav-badge" aria-label={`${chat.totalUnread} mensagens não lidas`}>{chat.totalUnread}</span>
@@ -229,6 +235,7 @@ export function Shell() {
         {[
           { to: "/", label: "Início", icon: "home", end: true },
           { to: "/modulos", label: "Módulos", icon: "modules" },
+          { to: "/casos", label: "Casos", icon: "case" },
           { to: "/forum", label: "Fórum", icon: "forum" },
           { to: "/mensagens", label: "Mensagens", icon: "chat" },
         ].map((t) => (
@@ -236,6 +243,9 @@ export function Shell() {
             <span className="tab-icon">
               <Icon name={t.icon} size={22} />
               {t.to === "/forum" && user.role === "mentor" && waiting > 0 && <span className="tab-badge">{waiting}</span>}
+              {t.to === "/casos" && cases.totalUnread > 0 && (
+                <span className="tab-badge" aria-label={`${cases.totalUnread} novidades nos casos`}>{cases.totalUnread}</span>
+              )}
               {t.to === "/mensagens" && chat.totalUnread > 0 && (
                 <span className="tab-badge" aria-label={`${chat.totalUnread} não lidas`}>{chat.totalUnread}</span>
               )}
@@ -258,6 +268,7 @@ export function Shell() {
 function TopActions({ variant }: { variant: "bar" | "float" }) {
   const { db, user } = useStore();
   const chat = useChat();
+  const cases = useCases();
   const theme = useTheme();
   const [panel, setPanel] = useState<"search" | "bell" | null>(null);
   const [q, setQ] = useState("");
@@ -302,7 +313,9 @@ function TopActions({ variant }: { variant: "bar" | "float" }) {
         .filter((x) => x.n > 0)
         .slice(0, 3)
     : [];
-  const hasNews = upcoming.length > 0 || answers.length > 0 || unreadChats.length > 0;
+  // Casos com novidade (comentário novo; para o mentor, também caso novo).
+  const unreadCases = cases.cases.map((c) => ({ c, n: cases.unread(c.id) })).filter((x) => x.n > 0).slice(0, 3);
+  const hasNews = upcoming.length > 0 || answers.length > 0 || unreadChats.length > 0 || unreadCases.length > 0;
 
   return (
     <div className={`top-actions top-actions-${variant}`} ref={ref}>
@@ -352,6 +365,18 @@ function TopActions({ variant }: { variant: "bar" | "float" }) {
                 </Link>
               </li>
             ))}
+            {unreadCases.map(({ c }) => {
+              const mentorView = user?.role === "mentor";
+              const fresh = cases.isNew(c.id);
+              return (
+                <li key={`case-${c.id}`}>
+                  <Link to={`/casos/${c.id}`} className="pop-item">
+                    <strong>{fresh ? `Caso novo de ${db.users.find((u) => u.id === c.studentId)?.name ?? "um aluno"}` : mentorView ? "Comentário novo em um caso" : "O mentor comentou no seu caso"}</strong>
+                    <span>{c.title}</span>
+                  </Link>
+                </li>
+              );
+            })}
             {answers.map(({ r, t }) => (
               <li key={r.id}>
                 <Link to={`/forum/${t!.id}`} className="pop-item">

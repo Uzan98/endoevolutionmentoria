@@ -13,7 +13,8 @@ const cors = {
 const reply = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-type Pref = "chat" | "forum" | "meetings" | "lessons";
+type Pref = "chat" | "forum" | "meetings" | "lessons" | "cases";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 interface Note {
   title: string;
   body: string;
@@ -178,6 +179,35 @@ Deno.serve(async (req) => {
         url: `/forum/${rec.id}`,
         tag: `forum-${rec.id}`,
       });
+      return reply(200, r);
+    }
+
+    case "case": {
+      // caso novo de um aluno: avisa a equipe
+      if (!UUID.test(rec.id ?? "")) return reply(400, { error: "Caso inválido." });
+      const who = await names(db, [rec.student_id]);
+      const r = await deliver(db, (await mentors(db)).filter((id) => id !== rec.student_id), "cases", {
+        title: `Caso novo de ${who.get(rec.student_id)?.name ?? "um aluno"}`,
+        body: clip(rec.tooth ? `Dente ${rec.tooth} · ${rec.title}` : rec.title),
+        url: `/casos/${rec.id}`,
+        tag: `caso-${rec.id}`,
+      }, true);
+      return reply(200, r);
+    }
+
+    case "case_message": {
+      if (!UUID.test(rec.case_id ?? "")) return reply(400, { error: "Caso inválido." });
+      const { data: c } = await db.from("cases").select("id, title, student_id").eq("id", rec.case_id).single();
+      if (!c) return reply(200, { sent: 0 });
+      const fromStudent = rec.sender_id === c.student_id;
+      const who = await names(db, [rec.sender_id]);
+      const to = fromStudent ? await mentors(db) : [c.student_id as string];
+      const r = await deliver(db, to.filter((id) => id !== rec.sender_id), "cases", {
+        title: fromStudent ? `${who.get(rec.sender_id)?.name ?? "Aluno"} comentou no caso` : "O mentor comentou no seu caso",
+        body: clip(`“${c.title}”: ${rec.body}`),
+        url: `/casos/${c.id}`,
+        tag: `caso-${c.id}`,
+      }, true);
       return reply(200, r);
     }
 

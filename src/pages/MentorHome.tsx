@@ -4,11 +4,12 @@ import { Icon } from "../components/Icon";
 import { InstallCard } from "../components/InstallCard";
 import { useStore } from "../store";
 import { useChat } from "../chat";
+import { useCases } from "../cases";
 import { firstName, greeting, initials, meetingDate, plural, relativeDay, timeAgo } from "../lib/format";
 import type { User } from "../data/seed";
 
 // Início do mentor: como está a turma e o que precisa dele agora.
-// Tudo calculado com os dados que o mentor já recebe (progresso, fórum, chat e último acesso).
+// Tudo calculado com os dados que o mentor já recebe (progresso, fórum, chat, casos e último acesso).
 
 const DAY = 86400000;
 const ddmm = (t: number) => new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" }).format(new Date(t));
@@ -38,6 +39,7 @@ interface Row {
 export function MentorHome() {
   const { db, user, allLessons } = useStore();
   const chat = useChat();
+  const cs = useCases();
   const [filter, setFilter] = useState<"all" | "attention" | "ok">("all");
   const now = Date.now();
 
@@ -56,6 +58,7 @@ export function MentorHome() {
           s.lastSeenAt,
           ...Object.values(prog).map((p) => p.completedAt),
           ...chat.messages.filter((m) => m.senderId === s.id).map((m) => m.createdAt),
+          ...cs.cases.filter((c) => c.studentId === s.id).flatMap((c) => [c.createdAt, ...cs.messagesOf(c.id).filter((m) => m.senderId === s.id).map((m) => m.createdAt)]),
           ...db.threads.filter((t) => t.authorId === s.id).map((t) => t.createdAt),
           ...db.replies.filter((r) => r.authorId === s.id).map((r) => r.createdAt),
         ]
@@ -75,7 +78,7 @@ export function MentorHome() {
         return { s, done: doneIds.length, pct, moduleIdx, last, idleDays, status, unread: chat.unread(s.id) };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [students, db.progress, db.threads, db.replies, db.modules, allLessons, chat.messages, chat.unread],
+    [students, db.progress, db.threads, db.replies, db.modules, allLessons, chat.messages, chat.unread, cs],
   );
 
   if (!user) return null;
@@ -92,7 +95,11 @@ export function MentorHome() {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const waitingChats = rows.filter((r) => r.unread > 0);
   const atRisk = rows.filter((r) => r.status === "stalled" || r.status === "idle").sort((a, b) => (b.idleDays ?? 999) - (a.idleDays ?? 999));
-  const pending = unanswered.length + waitingChats.length;
+  // casos em aberto em que o aluno falou por último (caso novo ou comentário sem resposta)
+  const waitingCases = cs.cases
+    .filter((c) => c.status === "aberto" && cs.lastFrom(c) === "student")
+    .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+  const pending = unanswered.length + waitingChats.length + waitingCases.length;
 
   // ---------------------------------------------------------------- ritmo semanal (8 semanas)
   const weeks = Array.from({ length: 8 }, (_, i) => {
@@ -155,7 +162,7 @@ export function MentorHome() {
         <Kpi icon="check" label="Aulas concluídas" cap={<Delta now={thisWeek} before={lastWeek} />}>
           {thisWeek} <small>nesta semana</small>
         </Kpi>
-        <Kpi icon="bell" label="Aguardando você" cap={`${plural(unanswered.length, "dúvida", "dúvidas")} · ${plural(waitingChats.length, "conversa", "conversas")}`} solid={pending > 0}>
+        <Kpi icon="bell" label="Aguardando você" cap={`${plural(waitingCases.length, "caso", "casos")} · ${plural(unanswered.length, "dúvida", "dúvidas")} · ${plural(waitingChats.length, "conversa", "conversas")}`} solid={pending > 0}>
           {pending}
         </Kpi>
       </section>
@@ -171,6 +178,15 @@ export function MentorHome() {
                 title={`${firstName(r.s.name)} mandou ${r.unread === 1 ? "uma mensagem" : `${r.unread} mensagens`}`}
                 sub={chat.conversation(r.s.id).filter((m) => m.senderId === r.s.id).at(-1)?.body ?? ""} />
             ))}
+            {waitingCases.slice(0, 4).map((c) => {
+              const s = db.users.find((u) => u.id === c.studentId);
+              const n = cs.messagesOf(c.id).length;
+              return (
+                <AttItem key={`k-${c.id}`} to={`/casos/${c.id}`} icon="case" tone="info"
+                  title={n === 0 ? `${s ? firstName(s.name) : "Um aluno"} enviou um caso ${timeAgo(c.createdAt)}` : `${s ? firstName(s.name) : "Um aluno"} comentou no caso ${timeAgo(c.updatedAt)}`}
+                  sub={c.tooth ? `Dente ${c.tooth} · ${c.title}` : c.title} />
+              );
+            })}
             {unanswered.slice(0, 4).map((t) => (
               <AttItem key={`t-${t.id}`} to={`/forum/${t.id}`} icon="forum" tone="info"
                 title={`Dúvida sem resposta ${timeAgo(t.createdAt)}`} sub={t.title} />
@@ -180,8 +196,8 @@ export function MentorHome() {
                 title={r.status === "idle" ? `${firstName(r.s.name)} ainda não começou as aulas` : `${firstName(r.s.name)} não conclui uma aula há ${plural(r.idleDays ?? 0, "dia", "dias")}`}
                 sub={r.status === "idle" ? `Entrou na turma ${timeAgo(r.s.joinedAt)}. Que tal mandar um incentivo?` : `Parou em ${r.pct}% da mentoria. Mande uma mensagem para retomar.`} />
             ))}
-            {!waitingChats.length && !unanswered.length && !atRisk.length && (
-              <li className="empty">Tudo em dia: nenhuma dúvida, mensagem ou aluno parado esperando por você.</li>
+            {!waitingChats.length && !waitingCases.length && !unanswered.length && !atRisk.length && (
+              <li className="empty">Tudo em dia: nenhum caso, dúvida, mensagem ou aluno parado esperando por você.</li>
             )}
           </ul>
         </article>

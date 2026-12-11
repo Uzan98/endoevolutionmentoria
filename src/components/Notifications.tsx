@@ -26,6 +26,7 @@ export function NotificationSettings() {
 
   const options: { key: keyof typeof prefs; label: string; hint: string; show: boolean }[] = [
     { key: "chat", label: "Mensagens", hint: mentor ? "Quando um aluno escreve no chat." : "Quando a equipe responde no chat.", show: true },
+    { key: "cases", label: "Casos clínicos", hint: mentor ? "Casos novos e comentários dos alunos." : "Quando o mentor comenta no seu caso.", show: true },
     { key: "forum", label: "Fórum", hint: mentor ? "Dúvidas novas dos alunos." : "Quando alguém responde a sua dúvida.", show: true },
     { key: "meetings", label: "Encontros ao vivo", hint: "1 hora antes e quando começar.", show: true },
     { key: "lessons", label: "Aulas novas", hint: "Quando uma aula nova é publicada.", show: !mentor },

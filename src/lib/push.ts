@@ -165,8 +165,9 @@ export interface NotificationPrefs {
   forum: boolean;
   meetings: boolean;
   lessons: boolean;
+  cases: boolean;
 }
-const DEFAULT_PREFS: NotificationPrefs = { chat: true, forum: true, meetings: true, lessons: true };
+const DEFAULT_PREFS: NotificationPrefs = { chat: true, forum: true, meetings: true, lessons: true, cases: true };
 
 /** O que a pessoa quer receber (vale para todos os aparelhos dela). */
 export function useNotificationPrefs(userId: string | undefined) {

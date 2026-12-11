@@ -15,6 +15,9 @@ import { Forum } from "./pages/Forum";
 import { ForumThread } from "./pages/ForumThread";
 import { Messages } from "./pages/Messages";
 import { ChatProvider } from "./chat";
+import { CasesProvider } from "./cases";
+import { Cases } from "./pages/Cases";
+import { CaseDetail } from "./pages/CaseDetail";
 
 function Splash() {
   return (
@@ -39,7 +42,7 @@ export function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/redefinir-senha" element={<ResetPassword />} />
-      <Route element={<RequireAuth><ChatProvider><Shell /></ChatProvider></RequireAuth>}>
+      <Route element={<RequireAuth><ChatProvider><CasesProvider><Shell /></CasesProvider></ChatProvider></RequireAuth>}>
         <Route index element={<Home />} />
         <Route path="modulos" element={<Modules />} />
         <Route path="modulos/:moduleId" element={<ModulePage />} />
@@ -47,6 +50,8 @@ export function App() {
         <Route path="encontros" element={<Meetings />} />
         <Route path="forum" element={<Forum />} />
         <Route path="forum/:threadId" element={<ForumThread />} />
+        <Route path="casos" element={<Cases />} />
+        <Route path="casos/:caseId" element={<CaseDetail />} />
         <Route path="mensagens" element={<Messages />} />
         <Route path="perfil" element={<Profile />} />
         <Route path="admin" element={<RequireAuth role="mentor"><Admin /></RequireAuth>} />

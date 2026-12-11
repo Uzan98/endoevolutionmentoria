@@ -27,6 +27,7 @@ A tela de login tem botões que preenchem esses dados.
 - Página da aula: player (YouTube, Vimeo ou .mp4), marcar como concluída (automático ao fim de um .mp4), próxima aula, materiais em PDF, anotações pessoais.
 - Encontros ao vivo: agenda com link da sala.
 - Fórum de dúvidas: perguntas por módulo/aula, busca, filtros (sem resposta, resolvidas, minhas), respostas com destaque para o mentor, "marcar como solução", votos e notificação quando alguém responde. Cada aula mostra as dúvidas ligadas a ela.
+- Meus casos (`/casos`): o aluno envia um caso clínico (título, dente, história e até 6 radiografias ou fotos) e discute com o mentor no próprio caso, com imagens também nos comentários. Situação do caso (aguardando o mentor, mentor respondeu, concluído), concluir e reabrir, excluir, contador de novidades no menu e no sino.
 - Falar com o mentor (`/mensagens`): chat em tempo real com a equipe, com "digitando…", "online agora", "Visto", contador de não lidas no menu, aviso na tela e no sino quando chega mensagem.
 - Meu perfil: dados pessoais e troca de senha.
 - Layout próprio para celular (menu em tela cheia).
@@ -43,6 +44,7 @@ A tela de login tem botões que preenchem esses dados.
 - Alunos: progresso de cada aluno, cadastro de novos alunos.
 - Encontros: agendar e remover.
 - Fórum: contador no menu com as dúvidas que ainda não têm resposta do mentor; o mentor pode responder, marcar solução e moderar (excluir).
+- Casos dos alunos (`/casos`): aba "Aguardando você" com os casos novos ou com comentário sem resposta; também entram no "Aguardando você" do início.
 - Mensagens: caixa de entrada com uma conversa por aluno (as que aguardam resposta ficam no topo), busca por nome e atalho "Enviar mensagem" na lista de alunos.
 - Cadastrar aluno envia um convite por e-mail (função `convidar-aluno` no Supabase); o aluno cria a senha pelo link.
 
@@ -60,9 +62,17 @@ A tela de login tem botões que preenchem esses dados.
 - **Código:** `src/chat.tsx` (conexão e estado) e `src/pages/Messages.tsx` (tela). Links nas mensagens só viram link se forem `http(s)`.
 - **Limites do plano gratuito:** 200 conexões simultâneas e 2 milhões de mensagens Realtime por mês, folgado para uma turma de mentoria.
 
+## Meus casos (casos clínicos)
+
+- **Banco:** `supabase/migrations/20261211000001_cases.sql`. Tabelas `cases` (o caso), `case_messages` (a discussão; não pode ser editada pela API), `case_files` (imagens) e `case_reads` (até onde cada pessoa leu). Ids sempre uuid gerados no servidor; dono, remetente e horários definidos pelo servidor. Pela API só a situação do caso muda (concluir/reabrir).
+- **Regras:** cada caso é visto só pelo aluno dono e pelos mentores. Só alunos abrem casos; aluno e mentor comentam, concluem, reabrem e excluem. Testado pela API: outro aluno não lê, não comenta, não muda a situação, não exclui e não vê nem envia imagens do caso alheio; visitante sem login não vê nada.
+- **Imagens:** bucket privado `casos` no Storage (só JPG/PNG/WebP, até 8 MB), pasta `<aluno>/<caso>/`. O app recomprime cada foto para JPEG de até 2200 px antes de enviar, o que deixa leve e **remove os metadados (EXIF, GPS)**. As imagens aparecem por links assinados que expiram em 1 hora. Ao excluir o caso, o app apaga as imagens junto.
+- **LGPD:** o formulário pede que o aluno confirme que tirou nome, rosto e documentos do paciente do texto e das imagens.
+- **Código:** `src/cases.tsx` (dados, tempo real, envio de imagens), `src/pages/Cases.tsx` (lista e novo caso), `src/pages/CaseDetail.tsx` (caso e discussão), `src/components/CaseMedia.tsx` (escolha de imagens, galeria, ampliar).
+
 ## Notificações push
 
-- **O que avisa:** mensagem nova no chat (aluno ↔ equipe), resposta a uma dúvida do fórum, dúvida nova (para o mentor), aula nova (para os alunos) e encontro ao vivo 1 h antes e no início. Tocar na notificação abre a tela certa. O número de mensagens não lidas aparece no ícone do app.
+- **O que avisa:** mensagem nova no chat (aluno ↔ equipe), caso clínico novo (para o mentor) e comentário em um caso, resposta a uma dúvida do fórum, dúvida nova (para o mentor), aula nova (para os alunos) e encontro ao vivo 1 h antes e no início. Tocar na notificação abre a tela certa. O número de mensagens e novidades nos casos não lidas aparece no ícone do app.
 - **Onde funciona:** Android e computador (Chrome, Edge, Firefox, Safari no Mac), no navegador ou no app instalado. **iPhone/iPad: só no app instalado** (iOS 16.4+), porque é uma regra da Apple.
 - **Ativar:** Meu perfil → Notificações (ou o convite dentro do chat). Cada pessoa escolhe o que quer receber. Ao sair da conta, o aparelho para de receber as notificações dela.
 - **Como funciona:** gatilhos no banco (`supabase/migrations/20261120000006_push.sql`) chamam a Edge Function `enviar-push` via pg_net, sem atrasar quem gravou. Os lembretes de encontro saem por um agendamento (pg_cron, a cada 5 min), e cada lembrete sai uma vez só. A função criptografa e envia pelo padrão Web Push (`supabase/functions/enviar-push/webpush.ts`, sem bibliotecas externas) e apaga os aparelhos que não existem mais. O tratamento no aparelho fica em `public/push-sw.js`.

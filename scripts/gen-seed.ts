@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 import { seedCompleted, seedMeetings, seedModules, seedNotes, seedPace, seedUsers } from "../src/data/seed";
 import { seedForum } from "../src/data/forum";
 import { seedChat } from "../src/data/chat";
+import { seedCases } from "../src/data/cases";
 
 const q = (v: string | null | undefined) => (v == null ? "null" : `'${String(v).replace(/'/g, "''")}'`);
 // ids fixos para as contas de demonstração
@@ -82,6 +83,24 @@ out.push(
   `insert into public.chat_reads (user_id, student_id, last_read_at) values (${U("u-camila")}, ${U("u-camila")}, now() - interval '25 hours'), (${U("u-mentor")}, ${U("u-camila")}, now() - interval '25 hours'), (${U("u-mentor")}, ${U("u-juliana")}, now() - interval '49 hours'), (${U("u-juliana")}, ${U("u-juliana")}, now() - interval '48 hours') on conflict (user_id, student_id) do update set last_read_at = excluded.last_read_at;`,
 );
 
+// meus casos (sem imagens; ids fixos para não duplicar)
+const ago = (h: number) => `now() - interval '${Math.round(h * 60)} minutes'`;
+seedCases.forEach((c, i) => {
+  const id = `00000000-0000-4000-c000-${String(i + 1).padStart(12, "0")}`;
+  const lastH = Math.min(c.hoursAgo, ...c.messages.map((m) => m.hoursAgo));
+  out.push(
+    `insert into public.cases (id, student_id, title, tooth, description, status, created_at, updated_at, closed_at) values ('${id}', ${U(c.studentId)}, ${q(c.title)}, ${q(c.tooth)}, ${q(c.description)}, ${q(c.status)}, ${ago(c.hoursAgo)}, ${ago(lastH)}, ${c.status === "concluido" ? ago(lastH) : "null"}) on conflict (id) do nothing;`,
+  );
+  c.messages.forEach((m, j) =>
+    out.push(
+      `insert into public.case_messages (id, case_id, student_id, sender_id, body, created_at) values ('00000000-0000-4000-c${String(i + 1).padStart(3, "0")}-${String(j + 1).padStart(12, "0")}', '${id}', ${U(c.studentId)}, ${U(m.senderId)}, ${q(m.body)}, ${ago(m.hoursAgo)}) on conflict (id) do nothing;`,
+    ),
+  );
+  // o aluno leu tudo do próprio caso; o mentor já abriu os casos que respondeu (o do Rafael chega como novo)
+  out.push(`insert into public.case_reads (user_id, case_id, last_read_at) values (${U(c.studentId)}, '${id}', ${ago(lastH)}) on conflict do nothing;`);
+  if (c.messages.length) out.push(`insert into public.case_reads (user_id, case_id, last_read_at) values (${U("u-mentor")}, '${id}', ${ago(lastH)}) on conflict do nothing;`);
+});
+
 out.push("commit;");
 writeFileSync("supabase/seed.sql", out.join("\n") + "\n");
 
@@ -100,7 +119,7 @@ const demoIds = seedUsers.map((u) => U(u.id)).join(", ");
 writeFileSync(
   "supabase/reset-demo-data.sql",
   [
-    "-- Desfaz o que as contas de DEMONSTRAÇÃO fizeram (progresso, anotações, fórum, chat) e reaplica o seed.",
+    "-- Desfaz o que as contas de DEMONSTRAÇÃO fizeram (progresso, anotações, fórum, chat, casos) e reaplica o seed.",
     "-- Não toca em contas reais nem no conteúdo (módulos e aulas).",
     "begin;",
     `delete from public.threads where author_id in (${demoIds});`,
@@ -111,6 +130,9 @@ writeFileSync(
     `delete from public.notes where user_id in (${demoIds});`,
     `delete from public.messages where student_id in (${demoIds});`,
     `delete from public.chat_reads where user_id in (${demoIds}) or student_id in (${demoIds});`,
+    "-- casos (as imagens que as contas de demonstração enviaram ficam no bucket \"casos\"; apague pelo painel em Storage se quiser)",
+    `delete from public.cases where student_id in (${demoIds});`,
+    `delete from public.case_reads where user_id in (${demoIds});`,
     `update public.profiles set last_lesson_id = null, last_seen_at = null where id in (${demoIds});`,
     "commit;",
     "",
